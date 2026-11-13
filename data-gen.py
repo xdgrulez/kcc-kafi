@@ -21,21 +21,21 @@ from kafi.kafi import Cluster
 
 TOPIC_NAMES = [
     "accounting",
-    "analytics",
-    "api",
-    "auth",
-    "billing",
-    "catalog",
-    "checkout",
-    "customer",
-    "inventory",
-    "loyalty",
-    "orders",
-    "payments",
-    "products",
-    "recommendations",
-    "shipping",
-    "subscriptions",
+    # "analytics",
+    # "api",
+    # "auth",
+    # "billing",
+    # "catalog",
+    # "checkout",
+    # "customer",
+    # "inventory",
+    # "loyalty",
+    # "orders",
+    # "payments",
+    # "products",
+    # "recommendations",
+    # "shipping",
+    # "subscriptions",
 ]
 
 
@@ -77,6 +77,9 @@ def main():
     #     value_serializer=lambda v: json.dumps(v).encode('utf-8')
     # )
     c = Cluster({"kafka": {"bootstrap.servers": "localhost:9092"}})
+    
+    c.retouch(args.topic, config={"retention.ms": -1})
+    
     pr = c.producer(args.topic, config={"queue.buffering.max.messages": 1000000, "queue.buffering.max.kbytes": 10485760})
 
     # Iterate over time range in 15-minute increments
