@@ -23,7 +23,7 @@ logging.basicConfig(level=logging.INFO)
 from kafi.kafka.cluster.cluster import Cluster
 # from kafi.fs.local.local import Local
 #
-c = Cluster({"kafka": {"bootstrap.servers": "localhost:9092"}, "kafi": {"consume.timeout": 0.1, "consume.batch.size": 100}})
+c = Cluster({"kafka": {"bootstrap.servers": "localhost:9092"}, "kafi": {"consume.timeout": 0.1, "consume.batch.size": 500}})
 # c = Local("local")
 #
 c.retouch(OUTPUT_TOPIC)
@@ -82,15 +82,29 @@ metrics_expiry_tn = (
     .expire_tumbling(ts_fun=ts_fun, size_int=size_int, allowed_lateness_int=allowed_lateness_int)
 )
 
-def join_pred_fun(regex, topic_str):
-    pattern = re.compile(regex)
-    #
-    return pattern.match(topic_str) is not None
+# def join_pred_fun(regex, topic_str):
+#     pattern = re.compile(regex)
+#     #
+#     return pattern.match(topic_str) is not None
+
+# join_tn = (
+#     contexts_tn
+#    .join_pred(metrics_expiry_tn,
+#          predicate_fun=lambda c, m: join_pred_fun(c["regex"], m["tags"]["topic"]),
+#          project_fun=lambda c, m: {"context": {"entityType": c["entityType"],
+#                                                "regex": c["regex"],
+#                                                "context": c["context"]},
+#                                     "metric": {"fields": m["fields"],
+#                                                "name": m["name"],
+#                                                "tags": {"topic": m["tags"]["topic"]}},
+#                                     "timestamp": m["timestamp"]})
+# )
 
 join_tn = (
     contexts_tn
-   .join_pred(metrics_expiry_tn,
-         predicate_fun=lambda c, m: join_pred_fun(c["regex"], m["tags"]["topic"]),
+   .join(metrics_expiry_tn,
+         left_key_fun=lambda c: c["regex"].replace("[.]", "."),
+         right_key_fun=lambda m: m["tags"]["topic"],
          project_fun=lambda c, m: {"context": {"entityType": c["entityType"],
                                                "regex": c["regex"],
                                                "context": c["context"]},
