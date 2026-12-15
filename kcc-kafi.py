@@ -1,3 +1,6 @@
+# Uptime: 97.868s, State size: 140705.79 KB, Source offsets: {'mgb.prod.app.kafka-cost-control.context-data': {0: 8174}, 'mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail': {0: 100000}}, Sink outputs: 1218INFO:kafi.streams.streams:Committed {0: 8174} for source mgb.prod.app.kafka-cost-control.context-data.
+# INFO:kafi.streams.streams:Committed {0: 100000} for source mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail.
+
 CONTEXT_TOPIC = "mgb.prod.app.kafka-cost-control.context-data"
 METRIC_TOPIC = "mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail"
 
@@ -23,7 +26,7 @@ logging.basicConfig(level=logging.INFO)
 from kafi.kafka.cluster.cluster import Cluster
 # from kafi.fs.local.local import Local
 #
-c = Cluster({"kafka": {"bootstrap.servers": "localhost:9092"}, "kafi": {"consume.timeout": 0.1, "consume.batch.size": 500}})
+c = Cluster({"kafka": {"bootstrap.servers": "localhost:9092"}, "kafi": {"consume.timeout": 0.1, "consume.batch.size": 1000}})
 # c = Local("local")
 #
 c.retouch(OUTPUT_TOPIC)
@@ -114,47 +117,25 @@ join_tn = (
                                     "timestamp": m["timestamp"]})
 )
 
-def get_app_context(joined_r):
-    ctx = joined_r["context"]
-    # app = "unknown_app"
-    metric_name = joined_r["metric"]["name"]
-    app = ctx["context"].get("application", "unknown_app")
-    # for c in ctx["context"]:
-    #     if c["key"] == "application":
-    #         app = c["value"]
-    return app + "|" + metric_name
-
-def combine_metrics(agg_r, r):
-    """
-    Generates a deep-copy of agg_r and adds the counter_diff of r to the counter_diff of agg_r.
-    :param agg_r:
-    :param r:
-    :return:
-    """
-    agg_r = copy.deepcopy(agg_r)
-    if "gauge_max" in agg_r["fields"]:
-        agg_r["fields"]["gauge_max"] += r["fields"]["gauge_max"]
-        agg_r["fields"]["gauge_maxs"] += [r["fields"]["gauge_max"]]
-    return agg_r
-
-def agg_fun(agg_r, r):
-    x = {"context": r["context"]["context"],
-         "metric": combine_metrics(agg_r["metric"], r["metric"]),
-         "timestamps": agg_r.get("timestamps", []) + [r["timestamp"]]}
-    return x
-
-def proj_fun(key, agg):
-    x = {"agg": agg, "key": key}
-    return x
+def agg_fun(agg_d, d):
+    agg_d1 = {"context": d["context"]["context"],
+              "metric": {"fields": {"gauge_max": max(agg_d["metric"]["fields"]["gauge_max"], d["metric"]["fields"]["gauge_max"]) if "gauge_max" in d["metric"]["fields"] else agg_d["metric"]["fields"]["gauge_max"],
+                                    "gauge_maxes": agg_d["metric"]["fields"]["gauge_maxes"] + [d["metric"]["fields"]["gauge_max"]] if "gauge_max" in d["metric"]["fields"] else agg_d["metric"]["fields"]["gauge_maxes"],
+                                    "gauge_sum": agg_d["metric"]["fields"]["gauge_sum"] + d["metric"]["fields"]["gauge_sum"] if "gauge_sum" in d["metric"]["fields"] else agg_d["metric"]["fields"]["gauge_sum"],
+                                    "gauge_sums": agg_d["metric"]["fields"]["gauge_sums"] + [d["metric"]["fields"]["gauge_sum"]] if "gauge_sum" in d["metric"]["fields"] else agg_d["metric"]["fields"]["gauge_sums"],
+                                    "gauge": agg_d["metric"]["fields"]["gauge"] + d["metric"]["fields"]["gauge"] if "gauge" in d["metric"]["fields"] else agg_d["metric"]["fields"]["gauge"],
+                                    "gauges": agg_d["metric"]["fields"]["gauge"] + [d["metric"]["fields"]["gauge"]] if "gauge" in d["metric"]["fields"] else agg_d["metric"]["fields"]["gauge"]}},
+              "timestamps": agg_d["timestamps"] + [d["timestamp"]]}
+    return agg_d1
 
 window_tn = join_tn.group_by_agg_tumbling(ts_fun=ts_fun,
-                                          key_fun=get_app_context,
+                                          key_fun=lambda d: d["context"]["context"].get("application", "") + "|" + d["metric"]["name"],
                                           size_int=size_int,
                                           agg_fun=agg_fun,
                                           agg_initial_any={"context": dict(),
-                                                           "metric": {"fields": {"gauge_max": 0, "gauge_maxs": []}},
+                                                           "metric": {"fields": {"gauge_max": 0, "gauge_maxes": [], "gauge_sum": 0, "gauge_sums": [], "gauge": 0, "gauges": []}},
                                                            "timestamps": []},
-                                          project_fun=proj_fun).map(lambda r: {"value": r})
+                                          project_fun=lambda key, agg: {"key": key, "agg": agg}).map(lambda r: {"value": r})
 
 sink_tn = get_sink(window_tn, OUTPUT_TOPIC)
 
