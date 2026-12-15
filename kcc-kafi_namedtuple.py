@@ -190,30 +190,18 @@ join_tn = (
          unpack_fun=lambda t: t, pack_fun=lambda t: t)
 )
 
-def agg_fun(agg_t, t):
-    agg_t1 = Agg(context=Context(entityType=t.context.entityType,
-                                 regex=t.context.regex,
-                                 context=ContextContext(application=t.context.context.application,
-                                                        cluster_id=t.context.context.cluster_id,
-                                                        pretty_cluster_name=t.context.context.pretty_cluster_name,
-                                                        psp_element=t.context.context.psp_element,
-                                                        stage=t.context.context.stage)),
-                 gauge_max=max(agg_t.gauge_max, t.metric.fields.gauge_max) if t.metric.fields.gauge_max is not None else agg_t.gauge_max,
-                 gauge_maxes = tuple(list(agg_t.gauge_maxes) + [t.metric.fields.gauge_max]) if t.metric.fields.gauge_max is not None else agg_t.gauge_maxes,
-                 gauge_sum = agg_t.gauge_sum + t.metric.fields.gauge_sum if t.metric.fields.gauge_sum is not None else agg_t.gauge_sum,
-                 gauge_sums = tuple(list(agg_t.gauge_sums) + [t.metric.fields.gauge_sum]) if t.metric.fields.gauge_sum is not None else agg_t.gauge_sums,
-                 gauge = agg_t.gauge + t.metric.fields.gauge if t.metric.fields.gauge is not None else agg_t.gauge,
-                 #
-                 timestamps = tuple(list(agg_t.timestamps) + [t.metric.timestamp])
-            )
-    return agg_t1
-
 window_tn = (
     join_tn
     .group_by_agg_tumbling(ts_fun=lambda t: t.metric.timestamp * 1000,
                            key_fun=lambda t: (t.context.context.application or "") + "|" + t.metric.name,
                            size_int=size_int,
-                           agg_fun=agg_fun,
+                           agg_fun=lambda agg_t, t:Agg(context=t.context,
+                                                       gauge_max=max(agg_t.gauge_max, t.metric.fields.gauge_max) if t.metric.fields.gauge_max is not None else agg_t.gauge_max,
+                                                       gauge_maxes = tuple(list(agg_t.gauge_maxes) + [t.metric.fields.gauge_max]) if t.metric.fields.gauge_max is not None else agg_t.gauge_maxes,
+                                                       gauge_sum = agg_t.gauge_sum + t.metric.fields.gauge_sum if t.metric.fields.gauge_sum is not None else agg_t.gauge_sum,
+                                                       gauge_sums = tuple(list(agg_t.gauge_sums) + [t.metric.fields.gauge_sum]) if t.metric.fields.gauge_sum is not None else agg_t.gauge_sums,
+                                                       gauge = agg_t.gauge + t.metric.fields.gauge if t.metric.fields.gauge is not None else agg_t.gauge,
+                                                       timestamps = tuple(list(agg_t.timestamps) + [t.metric.timestamp])),
                            agg_initial_any=Agg(),
                            project_fun=lambda key, agg: GroupedAgg(agg=agg,
                                                                    key=key),
