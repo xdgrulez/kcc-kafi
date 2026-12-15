@@ -10,14 +10,14 @@ class Context(typing.NamedTuple):
     entityType: str
     regex: str
     context_application: str
-    context_cluster_id: str = None
-    context_pretty_cluster_name: str = None
-    context_psp_element: str = None
-    context_stage: str = None
+    context_cluster_id: str = ""
+    context_pretty_cluster_name: str = ""
+    context_psp_element: str = ""
+    context_stage: str = ""
 
 class Metric(typing.NamedTuple):
     name: str
-    timestamp: float
+    timestamp: int
     fields_gauge: float
     fields_gauge_max: float
     fields_gauge_sum: float
@@ -31,21 +31,45 @@ class Metric(typing.NamedTuple):
     tags_principal_id: str
     tags_principal_name: str
 
+class Joined(typing.NamedTuple):
+    name: str
+    timestamp: int
+    fields_gauge: float
+    fields_gauge_max: float
+    fields_gauge_sum: float
+    tags_env: str
+    tags_host: str
+    tags_kafka_id: str
+    tags_kafka_name: str
+    tags_source: str
+    tags_topic: str
+    tags_url: str
+    tags_principal_id: str
+    tags_principal_name: str
+    #
+    entityType: str
+    regex: str
+    context_application: str
+    context_cluster_id: str = ""
+    context_pretty_cluster_name: str = ""
+    context_psp_element: str = ""
+    context_stage: str = ""
+
 class Agg(typing.NamedTuple):
-    entityType: str = None
-    regex: str = None
-    context_application: str = None
-    context_cluster_id: str = None
-    context_pretty_cluster_name: str = None
-    context_psp_element: str = None
-    context_stage: str = None
+    entityType: str = ""
+    regex: str = ""
+    context_application: str = ""
+    context_cluster_id: str = ""
+    context_pretty_cluster_name: str = ""
+    context_psp_element: str = ""
+    context_stage: str = ""
     #
     agg_fields_gauge_max: float = 0
     agg_fields_gauge_sum: float = 0
-    agg_fields_gauge_maxes: float = []
-    agg_fields_gauge_sums: float = []
+    agg_fields_gauge_maxes: list[float] = []
+    agg_fields_gauge_sums: list[float] = []
     #
-    timestamps = []
+    timestamps: list[int] = []
 
 class GroupedAgg(Agg):
     key: str
@@ -93,16 +117,11 @@ def get_sink(window_tn, output_str):
 #        }
 #    ]
 #}
-def unp(x):
-    return default_unpack_fun(x)
-
-def p(x):
-    return x
 
 contexts_tn = (
     get_source(CONTEXT_TOPIC)
     .map(lambda d: Context(entityType=d["value"]["entityType"],
-                           context_application=d["value"].get("context_application", "unknown"),
+                           context_application=d["value"].get("context_application", ""),
                            regex=d["value"]["regex"]),
          unpack_fun=default_unpack_fun, pack_fun=lambda t: t)
 )
@@ -124,20 +143,19 @@ metrics_tn = (
     get_source(METRIC_TOPIC)
     .map(lambda d: Metric(name=d["value"]["name"],
                           timestamp=d["value"]["timestamp"],
-                          fields_gauge=d["value"].get("fields_gauge", None),
-                          fields_gauge_max=d["value"].get("fields_gauge_max", None),
-                          fields_gauge_sum=d["value"].get("fields_gauge_sum", None),
-                          tags_env=d["value"].get("tags_env", None),
-                          tags_host=d["value"].get("tags_host", None),
-                          tags_kafka_id=d["value"].get("tags_kafka_id", None),
-                          tags_kafka_name=d["value"].get("tags_kafka_name", None),
-                          tags_source=d["value"].get("tags_source", None),
-                          tags_topic=d["value"].get("tags_topic", None),
-                          tags_url=d["value"].get("tags_url", None),
-                          tags_principal_id=d["value"].get("tags_principal_id", None),
-                          tags_principal_name=d["value"].get("tags_principal_name", None)),
-        unpack_fun=unp, pack_fun=p)
-        # unpack_fun=default_unpack_fun, pack_fun=lambda r: r)
+                          fields_gauge=d["value"]["fields"].get("gauge", None),
+                          fields_gauge_max=d["value"]["fields"].get("gauge_max", None),
+                          fields_gauge_sum=d["value"]["fields"].get("gauge_sum", None),
+                          tags_env=d["value"]["tags"].get("env", ""),
+                          tags_host=d["value"]["tags"].get("host", ""),
+                          tags_kafka_id=d["value"]["tags"].get("kafka_id", ""),
+                          tags_kafka_name=d["value"]["tags"].get("kafka_name", ""),
+                          tags_source=d["value"]["tags"].get("source", ""),
+                          tags_topic=d["value"]["tags"].get("topic", ""),
+                          tags_url=d["value"]["tags"].get("url", ""),
+                          tags_principal_id=d["value"]["tags"].get("principal_id", ""),
+                          tags_principal_name=d["value"]["tags"].get("principal_name", "")),
+        unpack_fun=default_unpack_fun, pack_fun=lambda r: r).peek("metrics", unpack_fun=lambda t: t, pack_fun=lambda t: t)
 )
 
 def ts_fun(t):
@@ -153,39 +171,40 @@ metrics_expiry_tn = (
                      unpack_fun=lambda t: t, pack_fun=lambda t: t)
 )
 
+def left(t):
+    x = t.regex.replace("[.]", ".")
+    return x
+
+def right(t):
+    x = t.tags_topic
+    # print(f"right: {x}")
+    return x
+
 join_tn = (
     contexts_tn
    .join(metrics_expiry_tn,
          left_key_fun=lambda ct: ct.regex.replace("[.]", "."),
-         right_key_fun=lambda mt: mt.tags_topic,
-         project_fun=lambda ct, mt: typing.Combined(**(ct._asdict() | mt._asdict())),
+         right_key_fun=right,
+        #  right_key_fun=lambda mt: mt.tags_topic,
+         project_fun=lambda ct, mt: Joined(**(ct._asdict() | mt._asdict())),
          unpack_fun=lambda t: t, pack_fun=lambda t: t)
 )
 
 def agg_fun(agg_t, t):
-    agg_t1 = Agg(agg_t)
-    #
-    agg_t1.entityType = t.entityType
-    agg_t1.regex = t.regex
-    agg_t1.context_application = t.context_application
-    agg_t1.context_cluster_id = t.context_cluster_id
-    agg_t1.context_pretty_cluster_name = t.context_pretty_cluster_name
-    agg_t1.context_psp_element = t.context_psp_element
-    agg_t1.context_stage = t.context_stage
-    #
-    if t.fields_gauge is not None:
-        agg_t1.agg_fields_gauge = t.fields_gauge
-    #
-    if t.fields_gauge_max is not None:
-        agg_t1.agg_fields_gauge_max = max(agg_t1.agg_fields_gauge_max, t.fields_gauge_max)
-        agg_t1.agg_fields_gauge_maxes += [t.fields_gauge_max]
-    #
-    if t.fields_gauge_sum is not None:
-        agg_t1.agg_fields_gauge_sum += t.fields_gauge_sum
-        agg_t1.agg_fields_gauge_sums += [t.fields_gauge_sum]
-    #
-    agg_t1.timestamps += [t.timestamp]
-    #
+    agg_t1 = Agg(entityType=t.entityType,
+                 regex=t.regex,
+                 context_application=t.context_application,
+                 context_cluster_id=t.context_cluster_id,
+                 context_pretty_cluster_name=t.context_pretty_cluster_name,
+                 context_psp_element=t.context_psp_element,
+                 context_stage=t.context_stage,
+                 #
+                 agg_fields_gauge_max = max(agg_t.agg_fields_gauge_max, t.fields_gauge_max) if t.fields_gauge_max is not None else agg_t.agg_fields_gauge_max,
+                 agg_fields_gauge_maxes = agg_t.agg_fields_gauge_maxes + [t.fields_gauge_max] if t.fields_gauge_max is not None else agg_t.agg_fields_gauge_maxes,
+                 agg_fields_gauge_sum = agg_t.agg_fields_gauge_sum + t.fields_gauge_sum if t.fields_gauge_sum is not None else agg_t.agg_fields_gauge_sum,
+                 agg_fields_gauge_sums = agg_t.agg_fields_gauge_sums + [t.fields_gauge_sum] if t.fields_gauge_sum is not None else agg_t.agg_fields_gauge_sums,
+                 #
+                 timestamps = agg_t.timestamps + [t.timestamp])
     return agg_t1
 
 window_tn = (
@@ -207,8 +226,7 @@ window_tn = (
                                                                    agg_fields_gauge_max = agg.agg_fields_gauge_max,
                                                                    agg_fields_gauge_sum = agg.agg_fields_gauge_sum,
                                                                    agg_fields_gauge_maxes = agg.agg_fields_gauge_maxes,
-                                                                   agg_fields_gauge_sums = agg.agg_fields_gauge_sums
-                                                                   ),
+                                                                   agg_fields_gauge_sums = agg.agg_fields_gauge_sums),
                                                                    unpack_fun=lambda t: t, pack_fun=lambda t: t)
     .map(lambda t: {"value": {"key": t.key,
                               "context": {"entityType": t.entityType,
