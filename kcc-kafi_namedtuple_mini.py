@@ -1,9 +1,17 @@
-# ohne Listen und nicht genutzte Felder
 # Uptime: 47.431s, State size: 27075.55 KB, Source offsets: {'mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail': {0: 100000}, 'mgb.prod.app.kafka-cost-control.context-data': {0: 8174}}, Sink outputs: 1214 INFO:kafi.streams.streams:Committed {0: 100000} for source mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail.
 # INFO:kafi.streams.streams:Committed {0: 8174} for source mgb.prod.app.kafka-cost-control.context-data.
 
+# lokal ohne Speichermessung:
+# Uptime: 12.468s, Source offsets: {'mgb.prod.app.kafka-cost-control.context-data': {0: 8174}, 'mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail': {0: 100000}}, Sink outputs: 1101 INFO:kafi.streams.streams:Committed {0: 8174} for source mgb.prod.app.kafka-cost-control.context-data.
+# INFO:kafi.streams.streams:Committed {0: 100000} for source mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail.
+
+# Uptime: 523.758s, Source offsets: {'mgb.prod.app.kafka-cost-control.context-data': {0: 8174}, 'mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-1M': {0: 1000000}}, Sink outputs: 11117 INFO:kafi.streams.streams:Committed {0: 8174} for source mgb.prod.app.kafka-cost-control.context-data.
+# INFO:kafi.streams.streams:Committed {0: 1000000} for source mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-1M.
+# State size bleibt stabil bei ca 44MB :)
+
 CONTEXT_TOPIC = "mgb.prod.app.kafka-cost-control.context-data"
-METRIC_TOPIC = "mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail"
+# METRIC_TOPIC = "mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail"
+METRIC_TOPIC = "mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-1M"
 
 OUTPUT_TOPIC = "agg"
 
@@ -75,11 +83,12 @@ logging.basicConfig(level=logging.INFO)
 
 
 # Kafka
-from kafi.kafka.cluster.cluster import Cluster
-# from kafi.fs.local.local import Local
+# from kafi.kafka.cluster.cluster import Cluster
+from kafi.fs.local.local import Local
 #
-c = Cluster({"kafka": {"bootstrap.servers": "localhost:9092"}, "kafi": {"consume.timeout": 0.1, "consume.batch.size": 1000}})
-# c = Local("local")
+# c = Cluster({"kafka": {"bootstrap.servers": "localhost:9092"}, "kafi": {"consume.timeout": 0.1, "consume.batch.size": 1000}})
+c = Local("local")
+c.consume_batch_size(1000)
 #
 c.retouch(OUTPUT_TOPIC)
 #
