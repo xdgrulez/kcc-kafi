@@ -1,4 +1,4 @@
-# Uptime: 97.868s, State size: 140705.79 KB, Source offsets: {'mgb.prod.app.kafka-cost-control.context-data': {0: 8174}, 'mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail': {0: 100000}}, Sink outputs: 1218INFO:kafi.streams.streams:Committed {0: 8174} for source mgb.prod.app.kafka-cost-control.context-data.
+# Uptime: 98.779s, State size: 140707.93 KB, Source offsets: {'mgb.prod.app.kafka-cost-control.context-data': {0: 8174}, 'mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail': {0: 100000}}, Sink outputs: 1215 INFO:kafi.streams.streams:Committed {0: 8174} for source mgb.prod.app.kafka-cost-control.context-data.
 # INFO:kafi.streams.streams:Committed {0: 100000} for source mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail.
 
 CONTEXT_TOPIC = "mgb.prod.app.kafka-cost-control.context-data"
@@ -7,8 +7,6 @@ METRIC_TOPIC = "mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail"
 OUTPUT_TOPIC = "agg"
 
 #
-import copy, re
-
 # from kafi.streams.topologynode import TopologyNode as Tn
 from kafi.streams.streams import Streams
 import logging
@@ -144,4 +142,4 @@ sink_tn = get_sink(window_tn, OUTPUT_TOPIC)
 
 # Kafka
 tn = Streams.build(sink_tn)
-Streams.streams(tn, progress=True)
+Streams.streams(tn, progress=True, progress_state=True)

@@ -1,8 +1,5 @@
-# Uptime: 28.873s, Source offsets: {'mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail': {0: 100000}, 'mgb.prod.app.kafka-cost-control.context-data': {0: 8174}}, Sink outputs: 1217 INFO:kafi.streams.streams:Committed {0: 100000} for source mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail.
-# INFO:kafi.streams.streams:Committed {0: 8174} for source mgb.prod.app.kafka-cost-control.context-data.
-
-# ohne Listen
-# Uptime: 22.754s, Source offsets: {'mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail': {0: 100000}, 'mgb.prod.app.kafka-cost-control.context-data': {0: 8174}}, Sink outputs: 1112 INFO:kafi.streams.streams:Committed {0: 100000} for source mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail.
+# mit allem
+# Uptime: 56.643s, State size: 42501.46 KB, Source offsets: {'mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail': {0: 100000}, 'mgb.prod.app.kafka-cost-control.context-data': {0: 8174}}, Sink outputs: 1445 INFO:kafi.streams.streams:Committed {0: 100000} for source mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail.
 # INFO:kafi.streams.streams:Committed {0: 8174} for source mgb.prod.app.kafka-cost-control.context-data.
 
 CONTEXT_TOPIC = "mgb.prod.app.kafka-cost-control.context-data"
@@ -32,15 +29,15 @@ class MetricFields(typing.NamedTuple):
     gauge_sum: float # confluent_kafka_server_request_bytes, confluent_kafka_server_response_bytes
 
 class MetricTags(typing.NamedTuple):
-    env: str
-    host: str
-    kafka_id: str
-    kafka_name: str
-    source: str
+    # env: str
+    # host: str
+    # kafka_id: str
+    # kafka_name: str
+    # source: str
     topic: str
-    url: str
-    principal_id: str
-    principal_name: str
+    # url: str
+    # principal_id: str
+    # principal_name: str
 
 class Metric(typing.NamedTuple):
     name: str
@@ -236,4 +233,4 @@ sink_tn = get_sink(window_tn, OUTPUT_TOPIC)
 
 # Kafka
 tn = Streams.build(sink_tn)
-Streams.streams(tn, progress=True)
+Streams.streams(tn, progress=True, progress_state=True)
