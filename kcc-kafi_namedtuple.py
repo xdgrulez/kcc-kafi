@@ -1,14 +1,42 @@
+# {
+#     "value": {
+#       "startTime": "2026-12-17 13:00:00+00:00",
+#       "endTime": "2026-12-17 14:00:00+00:00",
+#       "entityType": "TOPIC",
+#       "name": "mgb.qual.app.reti.coupon-activity",
+#       "initialMetricName": "kafka_topic_schema_count",
+#       "value": 1.0,
+#       "cost": null,
+#       "tags": "{}",
+#       "context": "{\"cluster_id\":\"lkc-xmn1dg\",\"stage\":\"dev\",\"application\":\"mgb.app.reti\",\"psp_element\":\"B102115_Loyalty SuppSrvc V:Digitale Rabattcoupons | Broennimann, Christoph - christoph.broennimann@mgb.ch | Loyalty SuppSrvc V:Digitale Rabattcoupons\",\"pretty_cluster_name\":\"Azure Amsterdam Dedicated\"}"
+#     },
+#     "key": "{\"startTime\": \"2026-12-17 13:00:00+00:00\", \"endTime\": \"2026-12-17 14:00:00+00:00\", \"entityType\": \"TOPIC\", \"name\": \"mgb.qual.app.reti.coupon-activity\", \"initialMetricName\": \"kafka_topic_schema_count\"}",
+#     "headers": null,
+#     "timestamp": [
+#       1,
+#       1797512595949
+#     ],
+#     "partition": 0,
+#     "offset": 3781997,
+#     "topic": "mgb.prod.app.kafka-cost-control.aggregated-table-friendly"
+#   }
+
 # mit allem
 # Uptime: 56.643s, State size: 42501.46 KB, Source offsets: {'mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail': {0: 100000}, 'mgb.prod.app.kafka-cost-control.context-data': {0: 8174}}, Sink outputs: 1445 INFO:kafi.streams.streams:Committed {0: 100000} for source mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail.
 # INFO:kafi.streams.streams:Committed {0: 8174} for source mgb.prod.app.kafka-cost-control.context-data.
 
 CONTEXT_TOPIC = "mgb.prod.app.kafka-cost-control.context-data"
-METRIC_TOPIC = "mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-tail"
+METRIC_TOPIC = "mgb.prod.app.kafka-cost-control.metrics-raw-telegraf-prod-100k"
 
 OUTPUT_TOPIC = "agg"
 
 #
-import typing
+
+import json, typing
+
+from datetime import datetime, timezone
+
+#
 
 class ContextContext(typing.NamedTuple):
     application: str
@@ -61,6 +89,8 @@ class Agg(typing.NamedTuple):
                                                       psp_element="",
                                                       stage="")),
     #
+    name: str = ""
+    topic: str = ""
     gauge_max: float = 0
     gauge_maxes: tuple[float, ...] = ()
     gauge_sum: float = 0
@@ -78,8 +108,9 @@ class GroupedAgg(typing.NamedTuple):
     window_end: int = None
 
 # from kafi.streams.topologynode import TopologyNode as Tn
-from kafi.streams.topologynode import default_pack_fun, default_unpack_fun
 from kafi.streams.streams import Streams
+from kafi.streams.topologynode import default_pack_fun, default_unpack_fun
+
 import logging
 logging.basicConfig(level=logging.INFO)
 
@@ -92,11 +123,12 @@ logging.basicConfig(level=logging.INFO)
 
 
 # Kafka
-from kafi.kafka.cluster.cluster import Cluster
-# from kafi.fs.local.local import Local
+# from kafi.kafka.cluster.cluster import Cluster
+from kafi.fs.local.local import Local
 #
-c = Cluster({"kafka": {"bootstrap.servers": "localhost:9092"}, "kafi": {"consume.timeout": 0.1, "consume.batch.size": 1000}})
-# c = Local("local")
+# c = Cluster({"kafka": {"bootstrap.servers": "localhost:9092"}, "kafi": {"consume.timeout": 0.1}})
+c = Local("local")
+c.consume_batch_size(1000)
 #
 c.retouch(OUTPUT_TOPIC)
 #
@@ -131,7 +163,7 @@ contexts_tn = (
                                                   pretty_cluster_name=d["value"]["context"].get("pretty_cluster_name", ""),
                                                   psp_element=d["value"]["context"].get("psp_element", ""),
                                                   stage=d["value"]["context"].get("stage", ""))),
-         unpack_fun=default_unpack_fun, pack_fun=lambda t: t)
+         pack_fun=lambda t: t)
 )
 
 # {
@@ -154,16 +186,18 @@ metrics_tn = (
                           fields=MetricFields(gauge=d["value"]["fields"].get("gauge", None),
                                               gauge_max=d["value"]["fields"].get("gauge_max", None),
                                               gauge_sum=d["value"]["fields"].get("gauge_sum", None)),
-                          tags=MetricTags(env=d["value"]["tags"].get("env", ""),
-                                          host=d["value"]["tags"].get("host", ""),
-                                          kafka_id=d["value"]["tags"].get("kafka_id", ""),
-                                          kafka_name=d["value"]["tags"].get("kafka_name", ""),
-                                          source=d["value"]["tags"].get("source", ""),
-                                          topic=d["value"]["tags"].get("topic", ""),
-                                          url=d["value"]["tags"].get("url", ""),
-                                          principal_id=d["value"]["tags"].get("principal_id", ""),
-                                          principal_name=d["value"]["tags"].get("principal_name", ""))),
-        unpack_fun=default_unpack_fun, pack_fun=lambda r: r)
+                          tags=MetricTags(
+                             #env=d["value"]["tags"].get("env", ""),
+                             #host=d["value"]["tags"].get("host", ""),
+                             #kafka_id=d["value"]["tags"].get("kafka_id", ""),
+                             #kafka_name=d["value"]["tags"].get("kafka_name", ""),
+                             #source=d["value"]["tags"].get("source", ""),
+                             topic=d["value"]["tags"].get("topic", ""),
+                             #url=d["value"]["tags"].get("url", ""),
+                             #principal_id=d["value"]["tags"].get("principal_id", ""),
+                             #principal_name=d["value"]["tags"].get("principal_name", "")
+                             )),
+        pack_fun=lambda r: r)
 )
 
 size_int = 1000 * 60 * 60 * 1
@@ -171,10 +205,10 @@ allowed_lateness_int=1000 * 60 * 60 * 21
 
 metrics_expiry_tn = (
     metrics_tn
-    .filter(lambda t: t.name == "confluent_kafka_server_retained_bytes",
-            unpack_fun=lambda t: t, pack_fun=lambda t: t)
-    .expire_tumbling(ts_fun=lambda t: t.timestamp * 1000, size_int=size_int, allowed_lateness_int=allowed_lateness_int,
-                     unpack_fun=lambda t: t, pack_fun=lambda t: t)
+    .expire_tumbling(ts_fun=lambda t: t.timestamp * 1000,
+                     size_int=size_int,
+                     allowed_lateness_int=allowed_lateness_int,
+                     unpack_fun=lambda r: r)
 )
 
 join_tn = (
@@ -184,7 +218,7 @@ join_tn = (
          right_key_fun=lambda mt: mt.tags.topic,
          project_fun=lambda ct, mt: Joined(context=ct,
                                            metric=mt),
-         unpack_fun=lambda t: t, pack_fun=lambda t: t)
+         unpack_fun=lambda t: t)
 )
 
 window_tn = (
@@ -193,6 +227,8 @@ window_tn = (
                            key_fun=lambda t: (t.context.context.application or "") + "|" + t.metric.name,
                            size_int=size_int,
                            agg_fun=lambda agg_t, t:Agg(context=t.context,
+                                                       name=t.metric.name,
+                                                       topic=t.metric.tags.topic,
                                                        gauge_max=max(agg_t.gauge_max, t.metric.fields.gauge_max) if t.metric.fields.gauge_max is not None else agg_t.gauge_max,
                                                        gauge_maxes = tuple(list(agg_t.gauge_maxes) + [t.metric.fields.gauge_max]) if t.metric.fields.gauge_max is not None else agg_t.gauge_maxes,
                                                        gauge_sum = agg_t.gauge_sum + t.metric.fields.gauge_sum if t.metric.fields.gauge_sum is not None else agg_t.gauge_sum,
@@ -204,29 +240,47 @@ window_tn = (
                                                                    key=key),
                            trigger_project_fun=lambda t_end_ts_tuple: GroupedAgg(agg=t_end_ts_tuple[0].agg,
                                                                                  key=t_end_ts_tuple[0].key,
-                                                                                 window_end=t_end_ts_tuple[1]),
-                           unpack_fun=lambda t: t, pack_fun=lambda t: t)
-    .map(lambda t: {"value": {"key": t.key,
-                              "context": {"entityType": t.agg.context.entityType,
-                                          "regex": t.agg.context.regex,
-                                          "context": {"application": t.agg.context.context.application,
-                                                      "cluster_id": t.agg.context.context.cluster_id,
-                                                      "pretty_cluster_name": t.agg.context.context.pretty_cluster_name,
-                                                      "psp_element": t.agg.context.context.psp_element,
-                                                      "stage": t.agg.context.context.stage}},
-                              "metric": {"gauge_max": t.agg.gauge_max,
-                                         "gauge_maxes": t.agg.gauge_maxes,
-                                         "gauge_sum": t.agg.gauge_sum,
-                                         "gauge_sums": t.agg.gauge_sums,
-                                         "gauge": t.agg.gauge,
-                                         "gauges": t.agg.gauges,
-                                         "timestamps": t.agg.timestamps
-                                         },
-                              }},
-                              unpack_fun=lambda t: t, pack_fun=default_pack_fun)
+                                                                                 window_end=t_end_ts_tuple[1]))
 )
 
-sink_tn = get_sink(window_tn, OUTPUT_TOPIC)
+def get_value(agg_t):
+    match agg_t.name:
+      case "kafka_topic_partition_count":
+        return float(getattr(agg_t, "gauge"))
+      case "confluent_kafka_server_retained_bytes":
+        return float(getattr(agg_t, "gauge_max"))
+      case _: # "confluent_kafka_server_request_bytes" | "confluent_kafka_server_response_bytes"
+        return float(getattr(agg_t, "gauge_sum"))
+
+def fromtimestamp(timestamp_int):
+   return datetime.fromtimestamp(timestamp_int / 1000, tz=timezone.utc).isoformat(sep=" ")
+
+output_tn = (
+   window_tn
+   .map(lambda t: {"value": {"startTime": fromtimestamp(t.window_end - size_int),
+                             "endTime": fromtimestamp(t.window_end),
+                             "entityType": t.agg.context.entityType,
+                             "name": t.agg.topic,
+                             "initialMetricName": t.agg.name,
+                             "value": get_value(t.agg),
+                             "cost": None,
+                             "tags": json.dumps({}),
+                             "context": json.dumps({"cluster_id": t.agg.context.context.cluster_id,
+                                                    "stage": t.agg.context.context.stage,
+                                                    "application": t.agg.context.context.application,
+                                                    "psp_element": t.agg.context.context.psp_element,
+                                                    "pretty_cluster_name": t.agg.context.context.pretty_cluster_name},
+                                                    separators=(",", ":"))},
+                    "key": json.dumps({"startTime": fromtimestamp(t.window_end - size_int),
+                                       "endTime": fromtimestamp(t.window_end),
+                                       "entityType": t.agg.context.entityType,
+                                       "name": t.agg.topic,
+                                       "initialMetricName": t.agg.name})},
+                             pack_fun=default_pack_fun)
+    .map(lambda t: t, unpack_fun=default_unpack_fun)
+)
+
+sink_tn = get_sink(output_tn, OUTPUT_TOPIC)
 
 # TopologyNode
 # tn = Tn.build(sink_tn)
