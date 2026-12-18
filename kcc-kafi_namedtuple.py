@@ -56,22 +56,11 @@ class MetricFields(typing.NamedTuple):
     gauge_max: float # confluent_kafka_server_retained_bytes
     gauge_sum: float # confluent_kafka_server_request_bytes, confluent_kafka_server_response_bytes
 
-class MetricTags(typing.NamedTuple):
-    # env: str
-    # host: str
-    # kafka_id: str
-    # kafka_name: str
-    # source: str
-    topic: str
-    # url: str
-    # principal_id: str
-    # principal_name: str
-
 class Metric(typing.NamedTuple):
     name: str
     timestamp: int
     fields: MetricFields
-    tags: MetricTags
+    tag: str
 
 #
 
@@ -90,7 +79,7 @@ class Agg(typing.NamedTuple):
                                                       stage="")),
     #
     name: str = ""
-    topic: str = ""
+    tag: str = ""
     gauge_max: float = 0
     gauge_maxes: tuple[float, ...] = ()
     gauge_sum: float = 0
@@ -186,17 +175,7 @@ metrics_tn = (
                           fields=MetricFields(gauge=d["value"]["fields"].get("gauge", None),
                                               gauge_max=d["value"]["fields"].get("gauge_max", None),
                                               gauge_sum=d["value"]["fields"].get("gauge_sum", None)),
-                          tags=MetricTags(
-                             #env=d["value"]["tags"].get("env", ""),
-                             #host=d["value"]["tags"].get("host", ""),
-                             #kafka_id=d["value"]["tags"].get("kafka_id", ""),
-                             #kafka_name=d["value"]["tags"].get("kafka_name", ""),
-                             #source=d["value"]["tags"].get("source", ""),
-                             topic=d["value"]["tags"].get("topic", ""),
-                             #url=d["value"]["tags"].get("url", ""),
-                             #principal_id=d["value"]["tags"].get("principal_id", ""),
-                             #principal_name=d["value"]["tags"].get("principal_name", "")
-                             )),
+                          tag=d["value"]["tags"]["topic"] if "topic" in d["value"]["tags"] else d["value"]["tags"]["principal_id"]),
         pack_fun=lambda r: r)
 )
 
@@ -215,7 +194,7 @@ join_tn = (
     contexts_tn
    .join(metrics_expiry_tn,
          left_key_fun=lambda ct: ct.regex.replace("[.]", "."),
-         right_key_fun=lambda mt: mt.tags.topic,
+         right_key_fun=lambda mt: mt.tag,
          project_fun=lambda ct, mt: Joined(context=ct,
                                            metric=mt),
          unpack_fun=lambda t: t)
@@ -228,7 +207,7 @@ window_tn = (
                            size_int=size_int,
                            agg_fun=lambda agg_t, t:Agg(context=t.context,
                                                        name=t.metric.name,
-                                                       topic=t.metric.tags.topic,
+                                                       tag=t.metric.tag,
                                                        gauge_max=max(agg_t.gauge_max, t.metric.fields.gauge_max) if t.metric.fields.gauge_max is not None else agg_t.gauge_max,
                                                        gauge_maxes = tuple(list(agg_t.gauge_maxes) + [t.metric.fields.gauge_max]) if t.metric.fields.gauge_max is not None else agg_t.gauge_maxes,
                                                        gauge_sum = agg_t.gauge_sum + t.metric.fields.gauge_sum if t.metric.fields.gauge_sum is not None else agg_t.gauge_sum,
@@ -260,7 +239,7 @@ output_tn = (
    .map(lambda t: {"value": {"startTime": fromtimestamp(t.window_end - size_int),
                              "endTime": fromtimestamp(t.window_end),
                              "entityType": t.agg.context.entityType,
-                             "name": t.agg.topic,
+                             "name": t.agg.tag,
                              "initialMetricName": t.agg.name,
                              "value": get_value(t.agg),
                              "cost": None,
@@ -274,7 +253,7 @@ output_tn = (
                     "key": json.dumps({"startTime": fromtimestamp(t.window_end - size_int),
                                        "endTime": fromtimestamp(t.window_end),
                                        "entityType": t.agg.context.entityType,
-                                       "name": t.agg.topic,
+                                       "name": t.agg.tag,
                                        "initialMetricName": t.agg.name})},
                              pack_fun=default_pack_fun)
     .map(lambda t: t, unpack_fun=default_unpack_fun)
