@@ -1,3 +1,7 @@
+# | mgb.app.retail-forecast | Planning und Forecast, alter B-Code B110493, neuer B-Code B000426 | SO00003833 |
+# | mgb.app.retail-frische | Warenwirtschaft Frische, alter B-Code B101587, neuer B-Code B000670 | SO00002607 |
+
+
 from kafi.kafi import *
 
 l = Local("local")
